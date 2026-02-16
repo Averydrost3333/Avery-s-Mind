@@ -4,6 +4,7 @@ export interface Element {
   name: string;
   emoji: string;
   color: string;
+  category?: string;
   isInitial?: boolean;
 }
 

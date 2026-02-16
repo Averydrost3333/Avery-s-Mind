@@ -1,7 +1,7 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Element, WorkspaceItem, AlchemicalLore, GameSettings } from './types';
-import { ALL_ELEMENTS, COMBINATIONS, ELEMENT_LIST } from './constants/elements';
+import { ALL_ELEMENTS, COMBINATIONS } from './constants/elements';
 import ElementBadge from './components/ElementBadge';
 import DiscoveryModal from './components/DiscoveryModal';
 import SettingsModal from './components/SettingsModal';
@@ -105,9 +105,24 @@ const App: React.FC = () => {
     .filter(e => unlockedIds.has(e.id))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const filteredElements = unlockedElements.filter(e => 
-    e.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const categorizedElements = useMemo(() => {
+    const groups: Record<string, Element[]> = {};
+    unlockedElements.forEach(el => {
+      const cat = el.category || 'Misc';
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(el);
+    });
+    return groups;
+  }, [unlockedElements]);
+
+  const filteredCategories = useMemo(() => {
+    const filtered: Record<string, Element[]> = {};
+    Object.entries(categorizedElements).forEach(([cat, els]) => {
+      const matches = els.filter(e => e.name.toLowerCase().includes(searchTerm.toLowerCase()));
+      if (matches.length > 0) filtered[cat] = matches;
+    });
+    return filtered;
+  }, [categorizedElements, searchTerm]);
 
   const createParticles = (x: number, y: number, colorClass: string) => {
     const count = 20;
@@ -188,7 +203,13 @@ const App: React.FC = () => {
         setIsFusing(true);
         const synergy = await getDynamicCombination(nameA, nameB);
         const slug = synergy.name.toLowerCase().replace(/\s+/g, '_');
-        resultElement = { id: slug, name: synergy.name, emoji: synergy.emoji, color: synergy.color };
+        resultElement = { 
+          id: slug, 
+          name: synergy.name, 
+          emoji: synergy.emoji, 
+          color: synergy.color,
+          category: 'Synthesized'
+        };
         setDynamicElements(prev => ({ ...prev, [slug]: resultElement! }));
       }
 
@@ -226,8 +247,8 @@ const App: React.FC = () => {
   const sidebarClasses = {
     left: 'w-80 h-full border-r',
     right: 'w-80 h-full border-l',
-    top: 'w-full h-48 border-b',
-    bottom: 'w-full h-48 border-t'
+    top: 'w-full h-56 border-b',
+    bottom: 'w-full h-56 border-t'
   }[settings.sidebarPosition];
 
   const capProgress = Math.min((unlockedIds.size / settings.discoveryCap) * 100, 100);
@@ -264,12 +285,12 @@ const App: React.FC = () => {
           </div>
         )}
 
-        {/* Top/Bottom Horizontal Compact Header */}
+        {/* Top/Bottom Horizontal Header */}
         {(settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom') && (
           <div className="flex items-center justify-between px-8 py-4 border-b border-white/5 bg-black/20">
              <h1 className={`text-xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-br ${activeTheme.gradient}`}>AVERY'S MIND</h1>
              <div className="flex items-center gap-6">
-               <div className="hidden md:block w-48 h-1 bg-white/5 rounded-full overflow-hidden">
+               <div className="hidden lg:block w-48 h-1 bg-white/5 rounded-full overflow-hidden">
                  <div className={`h-full bg-gradient-to-r ${activeTheme.gradient}`} style={{ width: `${capProgress}%` }}></div>
                </div>
                <input 
@@ -285,16 +306,26 @@ const App: React.FC = () => {
           </div>
         )}
 
-        {/* Elements Grid */}
-        <div className={`flex-grow overflow-y-auto overflow-x-hidden custom-scrollbar px-6 py-4 ${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'flex items-center gap-4 py-2' : ''}`}>
-          <div className={`${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'flex flex-row gap-4 h-full' : 'grid grid-cols-2 gap-3'}`}>
-            {filteredElements.map(el => (
-              <ElementBadge key={el.id} element={el} onClick={() => addToWorkspace(el.id)} className={`animate-pop ${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'w-24 h-full flex-shrink-0' : ''}`} />
-            ))}
-          </div>
+        {/* Elements Grid categorized */}
+        <div className={`flex-grow overflow-y-auto overflow-x-hidden custom-scrollbar px-6 py-4 ${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'flex items-start gap-8' : ''}`}>
+          {Object.entries(filteredCategories).map(([category, elements]) => (
+            <div key={category} className={`${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'flex-shrink-0' : 'mb-6'}`}>
+              <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-600 mb-3 ml-2">{category}</h3>
+              <div className={`${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'flex gap-3 h-28' : 'grid grid-cols-2 gap-3'}`}>
+                {elements.map(el => (
+                  <ElementBadge 
+                    key={el.id} 
+                    element={el} 
+                    onClick={() => addToWorkspace(el.id)} 
+                    className={`animate-pop ${settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom' ? 'w-24 h-full flex-shrink-0' : ''}`} 
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
 
-        {/* Footer - Vertical Sidebar only */}
+        {/* Footer - Vertical only */}
         {(settings.sidebarPosition === 'left' || settings.sidebarPosition === 'right') && (
           <div className="p-6 bg-slate-900/40 backdrop-blur-2xl border-t border-white/5 flex flex-col gap-4">
             <div className="flex gap-2">
